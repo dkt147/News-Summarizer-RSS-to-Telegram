@@ -1,0 +1,191 @@
+{
+  "name": "News Summarizer - RSS to Telegram",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "f222d193-5ab5-4c27-8df4-d400f1782572",
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        2240,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+        "options": {}
+      },
+      "id": "2db5fc12-bab3-48c8-bab4-4ca5bc6cc11c",
+      "name": "BBC News RSS",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1,
+      "position": [
+        2448,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "a5a2d087-472c-4fd0-ba5a-3643769b2d44",
+      "name": "Get Top 1 News",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2640,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer YOURKEY"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  \"model\": \"llama-3.3-70b-versatile\",\n  \"messages\": [{\n    \"role\": \"user\",\n    \"content\": \"Summarize this news article in 2-3 sentences:\\n\\nTitle: \" + $json.title + \"\\n\\nContent: \" + $json.contentSnippet\n  }],\n  \"temperature\": 0.7,\n  \"max_tokens\": 150\n} }}",
+        "options": {}
+      },
+      "id": "e2b9cc42-01ba-4ed7-acef-1d7c388a4319",
+      "name": "Groq Summarize",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2848,
+        32
+      ],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the original news item\nconst newsItem = $node[\"Get Top 1 News\"].json;\n\n// Try to get Groq summary, if it fails use original snippet\nlet summary;\ntry {\n  if ($input.first().json.choices && $input.first().json.choices[0]) {\n    summary = $input.first().json.choices[0].message.content;\n  } else {\n    // Groq failed, use original content\n    summary = newsItem.contentSnippet || newsItem.content || \"Breaking news update\";\n  }\n} catch (error) {\n  // Fallback to original\n  summary = newsItem.contentSnippet || newsItem.content || \"Breaking news update\";\n}\n\nreturn {\n  json: {\n    title: newsItem.title,\n    link: newsItem.link,\n    summary: summary\n  }\n};"
+      },
+      "id": "4b025c93-b6aa-4ef8-960e-58bdbac5e320",
+      "name": "Format Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3040,
+        32
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "7633702631",
+        "text": "=🔥 *{{ $json.title }}*\\n\\n📝 {{ $json.summary }}\\n\\n🔗 [Read More]({{ $json.link }})",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "bf4f14b2-bd98-4bc8-9cae-4b128839bb48",
+      "name": "Send to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3248,
+        32
+      ],
+      "webhookId": "17165ac6-9cb7-43a7-9740-fc8293d69168",
+      "credentials": {
+        "telegramApi": {
+          "id": "Sg2H4Y7TjN4DydFI",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Every 6 Hours": {
+      "main": [
+        [
+          {
+            "node": "BBC News RSS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Summarize": {
+      "main": [
+        [
+          {
+            "node": "Format Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Message": {
+      "main": [
+        [
+          {
+            "node": "Send to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Top 1 News": {
+      "main": [
+        [
+          {
+            "node": "Groq Summarize",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "BBC News RSS": {
+      "main": [
+        [
+          {
+            "node": "Get Top 1 News",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": false
+  },
+  "versionId": "27f290dd-04d3-477a-aab6-22d9861beab2",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "41acc79bc81b5f030471ad90b129cc25d5bf466f69c7a339d194ae99eeb44092"
+  },
+  "id": "G1FfOAGrUPKZBAjq",
+  "tags": []
+}
